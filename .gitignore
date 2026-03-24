@@ -1,0 +1,7 @@
+*.root
+*.log
+*.out
+*.err
+*.pyc
+__pycache__/
+tmp/
