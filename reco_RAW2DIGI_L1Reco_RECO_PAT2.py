@@ -4,6 +4,13 @@
 # Source: /local/reps/CMSSW/CMSSW/Configuration/Applications/python/ConfigBuilder.py,v 
 # with command line options: reco --conditions 132X_dataRun3_Prompt_v4 -s RAW2DIGI,L1Reco,RECO,PAT --datatier RECO,MINIAOD --eventcontent AOD,MINIAOD --data --process RECO --scenario pp --customise Configuration/DataProcessing/RecoTLR.customisePostEra_Run3 --no_exec --era Run3_2023 --repacked
 import FWCore.ParameterSet.Config as cms
+from FWCore.ParameterSet.VarParsing import VarParsing
+
+options = VarParsing('analysis')
+options.inputFiles = []
+options.outputFile = 'reco_output.root'
+options.maxEvents = -1
+options.parseArguments()
 
 from Configuration.Eras.Era_Run3_2023_cff import Run3_2023
 
@@ -36,8 +43,8 @@ process = customisePostEra_Run3(process)
 
 
 process.maxEvents = cms.untracked.PSet(
-    input = cms.untracked.int32(-1),
-    output = cms.optional.untracked.allowed(cms.int32,cms.PSet)
+    input = cms.untracked.int32(options.maxEvents),
+    output = cms.optional.untracked.allowed(cms.int32, cms.PSet)
 )
 process.options = cms.untracked.PSet(
     FailPath = cms.untracked.vstring(),
@@ -72,21 +79,13 @@ process.options = cms.untracked.PSet(
 )
 process.MessageLogger.cerr.FwkReport.reportEvery = 1000
 
-process.source = cms.Source("PoolSource",
-    fileNames = cms.untracked.vstring(
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/0f141c80-6bb9-4c10-8650-ac5b2c131d7b.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/1967f391-8df4-406a-84f3-87349fe5b44d.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/1cf115dd-0b79-459e-ac57-16f2c00a945b.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/2a5ba71e-e858-4374-974c-5bafa4131d86.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/2cc8447b-8c77-4c97-9109-274c094c2f7a.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/2ce7357b-969f-4d11-ab62-bdb2a40de438.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/3490e93f-6abf-4b80-bc23-9457d9de1acb.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/367472d1-9322-4ee6-811c-96ecd625a1c4.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/43064400-5118-409c-a60e-dfb3d7add922.root',
-        'root://cms-xrdr.sdfarm.kr:1094//xrd/store/hidata/HIRun2023A/HIPhysicsRawPrime0/RAW/v1/000/375/245/00000/438b0642-a36b-4af8-81ee-3e55a4640f66.root'
-    ),
+process.source = cms.Source(
+    "PoolSource",
+    fileNames = cms.untracked.vstring(options.inputFiles),
     secondaryFileNames = cms.untracked.vstring()
 )
+
+
 
 from Configuration.AlCa.GlobalTag import GlobalTag
 process.GlobalTag = GlobalTag(process.GlobalTag, "132X_dataRun3_Prompt_v4", "")
@@ -166,7 +165,6 @@ for _m in (
     process.caloTowersRec,
 ):
     _safe_remove(process.reconstruction, _m)
-print(process.siStripDigis.dumpPython())
 process.rawDataMapperByLabel.rawCollectionList = cms.VInputTag(
     cms.InputTag("rawDataCollector", "", "@skipCurrentProcess"),
     cms.InputTag("rawDataRepacker", "", "HLT"),
@@ -174,20 +172,21 @@ process.rawDataMapperByLabel.rawCollectionList = cms.VInputTag(
     cms.InputTag("rawDataReducedFormat", "", "HLT"),
 )
 
-from Configuration.Applications.ConfigBuilder import MassReplaceInputTag
-MassReplaceInputTag(process, old="rawDataCollector", new="rawDataMapperByLabel")
 
-if hasattr(process, "hcalDigis"):
-    process.hcalDigis.InputLabel = cms.InputTag("rawDataMapperByLabel")
+from EventFilter.RawDataCollector.rawDataMapperByLabel_cfi import rawDataMapperByLabel
 
-if hasattr(process, "ecalDigis") and hasattr(process.ecalDigis, "cpu"):
-    process.ecalDigis.cpu.InputLabel = cms.InputTag("rawDataMapperByLabel")
+process.rawDataCollector = rawDataMapperByLabel.clone(
+    rawCollectionList = cms.VInputTag(
+        cms.InputTag("rawDataCollector", "", "@skipCurrentProcess"),
+        cms.InputTag("rawDataRepacker", "", "HLT"),
+        cms.InputTag("rawPrimeDataRepacker", "", "HLT"),
+        cms.InputTag("rawDataReducedFormat", "", "HLT"),
+    )
+)
 
-if hasattr(process, "siPixelDigis") and hasattr(process.siPixelDigis, "cpu"):
-    process.siPixelDigis.cpu.InputLabel = cms.InputTag("rawDataMapperByLabel")
+process.rawDataCollectorTask = cms.Task(process.rawDataCollector)
 
-if hasattr(process, "siStripDigis") and hasattr(process.siStripDigis, "ProductLabel"):
-    process.siStripDigis.ProductLabel = cms.InputTag("rawDataMapperByLabel")
+
 
 process.AODoutput = cms.OutputModule(
     "PoolOutputModule",
@@ -206,7 +205,7 @@ process.AODoutput = cms.OutputModule(
 process.AODoutput.outputCommands.extend([
     "keep *_hiCentralityFull_*_*",
 ])
-
+process.AODoutput.outputCommands.append('drop *_logErrorHarvester_*_*')
 process.raw2digi_step = cms.Path(process.RawToDigi)
 process.L1Reco_step = cms.Path(process.L1Reco)
 process.reco_gated_step = cms.Path(
@@ -220,7 +219,11 @@ process.reco_gated_step = cms.Path(
 )
 process.endjob_step = cms.EndPath(process.endOfProcess)
 process.AODoutput_step = cms.EndPath(process.AODoutput)
-
+if hasattr(process, "logErrorHarvester"):
+    try:
+        process.endOfProcess.remove(process.logErrorHarvester)
+    except Exception:
+        pass
 process.schedule = cms.Schedule(
     process.raw2digi_step,
     process.L1Reco_step,
@@ -228,3 +231,5 @@ process.schedule = cms.Schedule(
     process.endjob_step,
     process.AODoutput_step
 )
+
+process.schedule.associate(process.rawDataCollectorTask)
